@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+ 
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Doughly 🍩 - Cozinha</title>
+    <link rel="icon" type="image/x-icon" href="assets/img/donuts.png">
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,700;0,900;1,700&family=DM+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['DM Sans', 'sans-serif'],
+                        display: ['Fraunces', 'serif'],
+                    },
+                    colors: {
+                        primary: '#f25c7a',
+                        dark: '#3a1f0d',
+                        cream: '#fff8f0',
+                        yellow: '#ffd166',
+                    },
+                    animation: {
+                        'slide-in': 'slideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1)',
+                        'pulse-ring': 'pulseRing 1.5s ease-out infinite',
+                        'bounce-dot': 'bounceDot 1.2s infinite',
+                    },
+                    keyframes: {
+                        slideIn: {
+                            '0%': { opacity: '0', transform: 'translateY(-16px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' },
+                        },
+                        pulseRing: {
+                            '0%': { transform: 'scale(1)', opacity: '0.8' },
+                            '100%': { transform: 'scale(1.8)', opacity: '0' },
+                        },
+                        bounceDot: {
+                            '0%, 80%, 100%': { transform: 'scale(0)' },
+                            '40%': { transform: 'scale(1)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background-color: #fff8f0; }
+ 
+        /* Scrollbar estilizada */
+        #pedidos-container::-webkit-scrollbar { width: 4px; }
+        #pedidos-container::-webkit-scrollbar-track { background: transparent; }
+        #pedidos-container::-webkit-scrollbar-thumb { background: #f25c7a44; border-radius: 99px; }
+ 
+        /* Card de pedido */
+        .pedido-card {
+            animation: slideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+ 
+        /* Status badge pulse */
+        .badge-novo::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 9999px;
+            background: #f25c7a;
+            animation: pulseRing 1.5s ease-out infinite;
+        }
+ 
+        /* Dots animados de carregamento */
+        .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #f25c7a; margin: 0 3px; }
+        .dot:nth-child(1) { animation: bounceDot 1.2s infinite 0s; }
+        .dot:nth-child(2) { animation: bounceDot 1.2s infinite 0.2s; }
+        .dot:nth-child(3) { animation: bounceDot 1.2s infinite 0.4s; }
+ 
+        /* Coluna de status visual */
+        .status-bar {
+            width: 4px;
+            border-radius: 99px;
+            flex-shrink: 0;
+        }
+ 
+        /* Efeito de hover no card */
+        .pedido-card:hover { transform: translateY(-2px); transition: transform 0.2s ease; }
+ 
+        /* Brilho no botão de atualizar */
+        @keyframes shimmer {
+            0% { background-position: -200% center; }
+            100% { background-position: 200% center; }
+        }
+        .btn-atualizar {
+            background: linear-gradient(90deg, #f25c7a 0%, #d94363 40%, #f25c7a 60%, #d94363 100%);
+            background-size: 200% auto;
+            animation: shimmer 3s linear infinite;
+        }
+ 
+        /* Toast notification */
+        #toast {
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        #toast.show {
+            transform: translateY(0);
+            opacity: 1;
+        }
+        #toast.hide {
+            transform: translateY(-80px);
+            opacity: 0;
+        }
+ 
+        /* Som visual do novo pedido */
+        @keyframes ring {
+            0%, 100% { transform: rotate(0deg); }
+            10%, 30%, 50% { transform: rotate(-8deg); }
+            20%, 40%, 60% { transform: rotate(8deg); }
+            70% { transform: rotate(0deg); }
+        }
+        .ringing { animation: ring 0.8s ease-in-out; }
+ 
+        /* Contador de pedidos pulse */
+        @keyframes pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.25); }
+            100% { transform: scale(1); }
+        }
+        .pop { animation: pop 0.3s ease; }
+    </style>
+</head>
+ 
+<body class="font-sans text-dark min-h-screen flex flex-col">
+ 
+    <!-- ===== HEADER ===== -->
+    <header class="sticky top-0 z-50 bg-white border-b border-[#f0e0d0] shadow-sm">
+        <div class="flex items-center justify-between px-5 py-3 max-w-5xl mx-auto">
+            <!-- Logo -->
+            <div class="flex items-center gap-2">
+                <span class="text-2xl">🍩</span>
+                <span class="font-display font-black text-xl text-dark">Doughly</span>
+                <span class="ml-1 text-xs font-bold bg-[#fff0d6] text-[#b87333] px-2 py-0.5 rounded-full uppercase tracking-wide border border-[#ffd16655]">Cozinha</span>
+            </div>
+ 
+            <!-- Status ao vivo + botão atualizar -->
+            <div class="flex items-center gap-3">
+                <!-- Indicador de conexão -->
+                <div id="status-conexao" class="flex items-center gap-1.5 text-xs font-semibold">
+                    <span id="status-dot" class="relative flex h-2.5 w-2.5">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-500"></span>
+                    </span>
+                    <span id="status-texto" class="text-green-600">Ao vivo</span>
+                </div>
+ 
+                <!-- Botão atualizar -->
+                <button onclick="buscarPedidos()" class="btn-atualizar text-white text-xs font-bold px-3 py-1.5 rounded-full shadow transition-all active:scale-95">
+                    ↻ Atualizar
+                </button>
+            </div>
+        </div>
+    </header>
+ 
+    <!-- ===== TOAST NOTIFICAÇÃO ===== -->
+    <div id="toast" class="hide fixed top-4 left-1/2 -translate-x-1/2 z-[100] bg-dark text-white text-sm font-bold px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-2 whitespace-nowrap">
+        <span id="toast-icon">🍩</span>
+        <span id="toast-msg">Novo pedido recebido!</span>
+    </div>
+ 
+    <!-- ===== BARRA DE ESTATÍSTICAS ===== -->
+    <div class="bg-white border-b border-[#f0e0d0]">
+        <div class="max-w-5xl mx-auto px-5 py-3 flex gap-4 overflow-x-auto">
+            <div class="flex-shrink-0 bg-cream rounded-2xl px-4 py-2 flex items-center gap-2 border border-[#f0e0d0]">
+                <span class="text-lg">📋</span>
+                <div>
+                    <p class="text-[10px] text-[#9a7060] uppercase font-bold tracking-wide">Aguardando</p>
+                    <p id="stat-aguardando" class="font-display font-black text-lg text-dark leading-none">0</p>
+                </div>
+            </div>
+            <div class="flex-shrink-0 bg-cream rounded-2xl px-4 py-2 flex items-center gap-2 border border-[#f0e0d0]">
+                <span class="text-lg">🔥</span>
+                <div>
+                    <p class="text-[10px] text-[#9a7060] uppercase font-bold tracking-wide">Em preparo</p>
+                    <p id="stat-preparo" class="font-display font-black text-lg text-dark leading-none">0</p>
+                </div>
+            </div>
+            <div class="flex-shrink-0 bg-cream rounded-2xl px-4 py-2 flex items-center gap-2 border border-[#f0e0d0]">
+                <span class="text-lg">✅</span>
+                <div>
+                    <p class="text-[10px] text-[#9a7060] uppercase font-bold tracking-wide">Prontos hoje</p>
+                    <p id="stat-prontos" class="font-display font-black text-lg text-dark leading-none">0</p>
+                </div>
+            </div>
+            <div class="flex-shrink-0 bg-cream rounded-2xl px-4 py-2 flex items-center gap-2 border border-[#f0e0d0]">
+                <span class="text-lg">⏱️</span>
+                <div>
+                    <p class="text-[10px] text-[#9a7060] uppercase font-bold tracking-wide">Tempo médio</p>
+                    <p id="stat-tempo" class="font-display font-black text-lg text-dark leading-none">—</p>
+                </div>
+            </div>
+        </div>
+    </div>
+ 
+    <!-- ===== FILTROS DE STATUS ===== -->
+    <div class="max-w-5xl mx-auto w-full px-5 mt-5">
+        <div class="flex gap-2 overflow-x-auto pb-1" id="filtros">
+            <button onclick="filtrar('todos')" data-filtro="todos" class="btn-filtro flex-shrink-0 px-4 py-2 rounded-full text-sm font-bold transition-all border">
+                Todos
+            </button>
+            <button onclick="filtrar('novo')" data-filtro="novo" class="btn-filtro flex-shrink-0 px-4 py-2 rounded-full text-sm font-bold transition-all border">
+                🔴 Novos
+            </button>
+            <button onclick="filtrar('em_preparo')" data-filtro="em_preparo" class="btn-filtro flex-shrink-0 px-4 py-2 rounded-full text-sm font-bold transition-all border">
+                🔥 Em preparo
+            </button>
+            <button onclick="filtrar('pronto')" data-filtro="pronto" class="btn-filtro flex-shrink-0 px-4 py-2 rounded-full text-sm font-bold transition-all border">
+                ✅ Prontos
+            </button>
+        </div>
+    </div>
+ 
+    <!-- ===== TÍTULO DA SEÇÃO ===== -->
+    <div class="max-w-5xl mx-auto w-full px-5 mt-5 flex items-center justify-between">
+        <div>
+            <h1 class="font-display font-black text-2xl text-dark">Pedidos Recebidos</h1>
+            <p id="subtitulo-pedidos" class="text-sm text-[#9a7060] mt-0.5">Carregando pedidos...</p>
+        </div>
+        <div id="badge-total" class="relative flex-shrink-0">
+            <span id="badge-num" class="inline-flex items-center justify-center bg-primary text-white font-black text-sm rounded-full min-w-[32px] h-8 px-2 shadow">0</span>
+        </div>
+    </div>
+ 
+    <!-- ===== CONTAINER DOS PEDIDOS ===== -->
+    <div id="pedidos-container" class="max-w-5xl mx-auto w-full px-5 mt-4 pb-10 flex-1 overflow-y-auto">
+ 
+        <!-- Estado de carregamento -->
+        <div id="estado-carregando" class="flex flex-col items-center justify-center py-20 gap-4">
+            <div class="flex">
+                <span class="dot"></span>
+                <span class="dot"></span>
+                <span class="dot"></span>
+            </div>
+            <p class="text-[#9a7060] text-sm font-semibold">Buscando pedidos...</p>
+        </div>
+ 
+        <!-- Estado vazio (hidden por padrão) -->
+        <div id="estado-vazio" class="hidden flex-col items-center justify-center py-20 gap-3 text-center">
+            <span class="text-6xl">🍩</span>
+            <p class="font-display font-black text-xl text-dark">Nenhum pedido ainda</p>
+            <p class="text-sm text-[#9a7060] max-w-xs">Quando chegarem novos pedidos, eles aparecerão aqui automaticamente.</p>
+        </div>
+ 
+        <!-- Estado de erro (hidden por padrão) -->
+        <div id="estado-erro" class="hidden flex-col items-center justify-center py-20 gap-3 text-center">
+            <span class="text-5xl">⚠️</span>
+            <p class="font-display font-black text-xl text-dark">Ops! Algo deu errado</p>
+            <p id="erro-msg" class="text-sm text-[#9a7060] max-w-xs">Não foi possível carregar os pedidos da nuvem. Verifique a conexão com a API.</p>
+            <button onclick="buscarPedidos()" class="mt-2 px-5 py-2.5 bg-primary text-white rounded-full font-bold text-sm shadow hover:bg-[#d94363] active:scale-95 transition-all">
+                Tentar novamente
+            </button>
+        </div>
+ 
+        <!-- Lista de pedidos (hidden inicialmente) -->
+        <div id="lista-pedidos" class="hidden grid gap-4 md:grid-cols-2">
+        </div>
+ 
+    </div>
+ 
+    <!-- ===== MODAL DETALHES DO PEDIDO ===== -->
+    <div id="modal-pedido" class="fixed inset-0 z-50 bg-dark/60 backdrop-blur-sm opacity-0 pointer-events-none transition-opacity duration-300 flex items-end md:items-center justify-center">
+        <div id="modal-pedido-content" class="bg-white w-full max-w-lg rounded-t-3xl md:rounded-3xl shadow-2xl translate-y-full md:translate-y-0 md:scale-95 transition-all duration-300 overflow-hidden">
+ 
+            <!-- Handle -->
+            <div class="md:hidden flex justify-center pt-3 pb-1">
+                <div class="w-10 h-1 bg-[#e0d0c0] rounded-full"></div>
+            </div>
+ 
+            <!-- Header do modal -->
+            <div class="flex items-center justify-between px-6 py-4 border-b border-[#f0e0d0]">
+                <div>
+                    <h2 id="modal-pedido-titulo" class="font-display font-black text-xl text-dark">Pedido #0000</h2>
+                    <p id="modal-pedido-hora" class="text-xs text-[#9a7060] mt-0.5">há 0 min</p>
+                </div>
+                <button onclick="fecharModalPedido()" class="w-9 h-9 flex items-center justify-center rounded-full bg-cream text-dark font-bold text-lg hover:bg-[#f0e0d0] transition">✕</button>
+            </div>
+ 
+            <!-- Itens do pedido -->
+            <div id="modal-pedido-itens" class="px-6 py-4 max-h-60 overflow-y-auto space-y-3">
+            </div>
+ 
+            <!-- Totais -->
+            <div class="px-6 py-3 bg-cream border-t border-[#f0e0d0]">
+                <div class="flex justify-between items-center">
+                    <span class="text-sm font-semibold text-[#9a7060]">Total do pedido</span>
+                    <span id="modal-pedido-total" class="font-display font-black text-xl text-primary">R$ 0,00</span>
+                </div>
+                <div id="modal-pedido-cliente" class="mt-1 text-sm text-[#7a5c47]"></div>
+            </div>
+ 
+            <!-- Ações -->
+            <div id="modal-pedido-acoes" class="px-6 py-4 flex gap-3">
+            </div>
+        </div>
+    </div>
+ 
+    <script>
+        // =====================================================================
+        // CONFIGURAÇÃO
+        // =====================================================================
+        const API_URL = 'https://aula7-donuts-vercel.vercel.app/api';
+        const POLL_INTERVAL = 30000; // 30s para auto-refresh (quando integrar)
+ 
+        // =====================================================================
+        // ESTADO DA APLICAÇÃO
+        // =====================================================================
+        let pedidos = [];
+        let filtroAtivo = 'todos';
+        let ultimaAtualizacao = null;
+        let statProntos = parseInt(localStorage.getItem('doughly_prontos') || '0');
+ 
+        // =====================================================================
+        // DADOS MOCKADOS (substituir pela integração real)
+        // =====================================================================
+        const PEDIDOS_MOCK = [
+            {
+                id: 'PED-001',
+                numero: 1,
+                status: 'novo',
+                createdAt: new Date(Date.now() - 3 * 60000).toISOString(),
+                cliente: { nome: 'Ana Paula', telefone: '(11) 99999-0001' },
+                itens: [
+                    { nome: 'Donut Glazed Clássico', quantidade: 2, preco: 12.90 },
+                    { nome: 'Donut Morango', quantidade: 1, preco: 14.90 },
+                ],
+                observacao: 'Sem açúcar no glazed, por favor!'
+            },
+            {
+                id: 'PED-002',
+                numero: 2,
+                status: 'em_preparo',
+                createdAt: new Date(Date.now() - 12 * 60000).toISOString(),
+                cliente: { nome: 'Bruno Reis', telefone: '(11) 99999-0002' },
+                itens: [
+                    { nome: 'Donut Chocolate', quantidade: 3, preco: 15.90 },
+                    { nome: 'Café Especial', quantidade: 1, preco: 9.90 },
+                ],
+                observacao: ''
+            },
+            {
+                id: 'PED-003',
+                numero: 3,
+                status: 'novo',
+                createdAt: new Date(Date.now() - 1 * 60000).toISOString(),
+                cliente: { nome: 'Carla Mendes', telefone: '' },
+                itens: [
+                    { nome: 'Donut Red Velvet', quantidade: 1, preco: 16.90 },
+                    { nome: 'Donut Nutella', quantidade: 2, preco: 17.90 },
+                    { nome: 'Suco de Laranja', quantidade: 2, preco: 8.50 },
+                ],
+                observacao: 'Retirada no balcão'
+            },
+            {
+                id: 'PED-004',
+                numero: 4,
+                status: 'pronto',
+                createdAt: new Date(Date.now() - 25 * 60000).toISOString(),
+                cliente: { nome: 'Diego Costa', telefone: '(11) 99999-0004' },
+                itens: [
+                    { nome: 'Donut Glazed Clássico', quantidade: 4, preco: 12.90 },
+                ],
+                observacao: ''
+            },
+        ];
+ 
+        // =====================================================================
+        // UTILITÁRIOS
+        // =====================================================================
+        function tempoRelativo(isoString) {
+            const diff = Math.floor((Date.now() - new Date(isoString)) / 1000);
+            if (diff < 60) return `há ${diff}s`;
+            if (diff < 3600) return `há ${Math.floor(diff / 60)} min`;
+            return `há ${Math.floor(diff / 3600)}h`;
+        }
+ 
+        function formatarMoeda(valor) {
+            return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        }
+ 
+        function calcularTotal(itens) {
+            return itens.reduce((acc, item) => acc + (item.preco * item.quantidade), 0);
+        }
+ 
+        function statusConfig(status) {
+            const map = {
+                novo:       { label: 'Novo', cor: '#f25c7a', bg: '#fff0f3', barCor: '#f25c7a', emoji: '🔴' },
+                em_preparo: { label: 'Em Preparo', cor: '#e67e22', bg: '#fff7f0', barCor: '#e67e22', emoji: '🔥' },
+                pronto:     { label: 'Pronto', cor: '#27ae60', bg: '#f0fff4', barCor: '#27ae60', emoji: '✅' },
+                cancelado:  { label: 'Cancelado', cor: '#9a7060', bg: '#f5f5f5', barCor: '#ccc', emoji: '❌' },
+            };
+            return map[status] || map['novo'];
+        }
+ 
+        // =====================================================================
+        // RENDERIZAÇÃO DOS CARDS
+        // =====================================================================
+        function renderizarCard(pedido) {
+            const cfg = statusConfig(pedido.status);
+            const total = calcularTotal(pedido.itens);
+            const tempo = tempoRelativo(pedido.createdAt);
+            const isNovo = pedido.status === 'novo';
+ 
+            const card = document.createElement('div');
+            card.className = `pedido-card bg-white rounded-2xl shadow-sm border border-[#f0e0d0] overflow-hidden cursor-pointer transition-all duration-200`;
+            card.dataset.id = pedido.id;
+            card.dataset.status = pedido.status;
+            card.onclick = () => abrirModalPedido(pedido);
+ 
+            card.innerHTML = `
+                <div class="flex">
+                    <!-- Barra lateral colorida -->
+                    <div class="status-bar" style="background:${cfg.barCor}; min-width:4px;"></div>
+ 
+                    <!-- Conteúdo -->
+                    <div class="flex-1 p-4">
+                        <!-- Topo: número + badge -->
+                        <div class="flex items-center justify-between mb-2">
+                            <div class="flex items-center gap-2">
+                                <span class="font-display font-black text-base text-dark">#${String(pedido.numero).padStart(4, '0')}</span>
+                                ${isNovo ? `<span class="relative inline-flex">
+                                    <span class="absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping" style="background:${cfg.cor}33;"></span>
+                                    <span class="relative inline-flex rounded-full h-2 w-2" style="background:${cfg.cor};"></span>
+                                </span>` : ''}
+                            </div>
+                            <span class="text-xs font-bold px-2.5 py-1 rounded-full" style="background:${cfg.bg}; color:${cfg.cor};">
+                                ${cfg.emoji} ${cfg.label}
+                            </span>
+                        </div>
+ 
+                        <!-- Cliente + hora -->
+                        <div class="flex items-center justify-between mb-3">
+                            <p class="text-sm font-semibold text-[#7a5c47]">
+                                ${pedido.cliente?.nome ? `👤 ${pedido.cliente.nome}` : '👤 Cliente anônimo'}
+                            </p>
+                            <span class="text-xs text-[#9a7060]">⏱ ${tempo}</span>
+                        </div>
+ 
+                        <!-- Itens resumo -->
+                        <div class="space-y-1 mb-3">
+                            ${pedido.itens.slice(0, 3).map(item =>
+                                `<div class="flex justify-between text-sm">
+                                    <span class="text-dark">${item.quantidade}x ${item.nome}</span>
+                                    <span class="text-[#9a7060] font-semibold">${formatarMoeda(item.preco * item.quantidade)}</span>
+                                </div>`
+                            ).join('')}
+                            ${pedido.itens.length > 3 ? `<p class="text-xs text-[#9a7060]">+${pedido.itens.length - 3} item(ns)...</p>` : ''}
+                        </div>
+ 
+                        ${pedido.observacao ? `
+                        <div class="bg-[#fff8f0] rounded-xl px-3 py-2 mb-3 border border-[#f0e0d0]">
+                            <p class="text-xs text-[#7a5c47]">📝 ${pedido.observacao}</p>
+                        </div>` : ''}
+ 
+                        <!-- Rodapé: total + ações rápidas -->
+                        <div class="flex items-center justify-between pt-2 border-t border-[#f0e0d0]">
+                            <span class="font-display font-black text-primary">${formatarMoeda(total)}</span>
+                            <div class="flex gap-2" onclick="event.stopPropagation()">
+                                ${gerarBotoesAcao(pedido)}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+ 
+            return card;
+        }
+ 
+        function gerarBotoesAcao(pedido) {
+            if (pedido.status === 'novo') {
+                return `<button onclick="mudarStatus('${pedido.id}', 'em_preparo')"
+                    class="text-xs font-bold px-3 py-1.5 rounded-full bg-[#fff7f0] text-[#e67e22] border border-[#ffd166] hover:bg-[#ffd166] transition active:scale-95">
+                    🔥 Preparar
+                </button>`;
+            }
+            if (pedido.status === 'em_preparo') {
+                return `<button onclick="mudarStatus('${pedido.id}', 'pronto')"
+                    class="text-xs font-bold px-3 py-1.5 rounded-full bg-[#f0fff4] text-[#27ae60] border border-[#a8e6bf] hover:bg-[#a8e6bf] transition active:scale-95">
+                    ✅ Pronto!
+                </button>`;
+            }
+            if (pedido.status === 'pronto') {
+                return `<button onclick="mudarStatus('${pedido.id}', 'entregue')"
+                    class="text-xs font-bold px-3 py-1.5 rounded-full bg-cream text-[#9a7060] border border-[#f0e0d0] hover:bg-[#f0e0d0] transition active:scale-95">
+                    📦 Entregue
+                </button>`;
+            }
+            return '';
+        }
+ 
+        // =====================================================================
+        // MODAL DETALHES
+        // =====================================================================
+        const modalPedido = document.getElementById('modal-pedido');
+        const modalPedidoContent = document.getElementById('modal-pedido-content');
+ 
+        function abrirModalPedido(pedido) {
+            const cfg = statusConfig(pedido.status);
+            document.getElementById('modal-pedido-titulo').innerHTML =
+                `Pedido #${String(pedido.numero).padStart(4, '0')} <span class="text-sm font-sans font-bold" style="color:${cfg.cor}">${cfg.emoji} ${cfg.label}</span>`;
+            document.getElementById('modal-pedido-hora').innerText = tempoRelativo(pedido.createdAt);
+            document.getElementById('modal-pedido-cliente').innerHTML =
+                pedido.cliente?.nome ? `👤 ${pedido.cliente.nome} ${pedido.cliente.telefone ? '· ' + pedido.cliente.telefone : ''}` : '';
+ 
+            const itensEl = document.getElementById('modal-pedido-itens');
+            itensEl.innerHTML = pedido.itens.map(item => `
+                <div class="flex justify-between items-center py-2 border-b border-[#f0e0d0] last:border-0">
+                    <div>
+                        <p class="font-semibold text-dark text-sm">${item.nome}</p>
+                        <p class="text-xs text-[#9a7060]">${formatarMoeda(item.preco)} cada</p>
+                    </div>
+                    <div class="text-right">
+                        <span class="font-black text-primary">${item.quantidade}x</span>
+                        <p class="text-xs font-semibold text-[#7a5c47]">${formatarMoeda(item.preco * item.quantidade)}</p>
+                    </div>
+                </div>
+            `).join('') + (pedido.observacao ? `
+                <div class="mt-2 bg-[#fff8f0] rounded-xl px-3 py-2 border border-[#f0e0d0]">
+                    <p class="text-xs font-bold text-[#9a7060] uppercase tracking-wide mb-1">Observação</p>
+                    <p class="text-sm text-[#7a5c47]">${pedido.observacao}</p>
+                </div>` : '');
+ 
+            document.getElementById('modal-pedido-total').innerText = formatarMoeda(calcularTotal(pedido.itens));
+ 
+            const acoes = document.getElementById('modal-pedido-acoes');
+            acoes.innerHTML = '';
+ 
+            if (pedido.status === 'novo') {
+                acoes.innerHTML = `
+                    <button onclick="mudarStatus('${pedido.id}', 'cancelado'); fecharModalPedido()"
+                        class="flex-1 py-3 rounded-2xl font-bold text-sm bg-cream text-[#9a7060] border border-[#f0e0d0] hover:bg-[#f0e0d0] transition active:scale-95">
+                        ❌ Recusar
+                    </button>
+                    <button onclick="mudarStatus('${pedido.id}', 'em_preparo'); fecharModalPedido()"
+                        class="flex-[2] py-3 rounded-2xl font-bold text-sm bg-primary text-white shadow-md hover:bg-[#d94363] transition active:scale-95">
+                        🔥 Aceitar e Preparar
+                    </button>`;
+            } else if (pedido.status === 'em_preparo') {
+                acoes.innerHTML = `
+                    <button onclick="mudarStatus('${pedido.id}', 'pronto'); fecharModalPedido()"
+                        class="flex-1 py-3 rounded-2xl font-bold text-sm bg-[#27ae60] text-white shadow-md hover:bg-[#219653] transition active:scale-95">
+                        ✅ Marcar como Pronto
+                    </button>`;
+            } else if (pedido.status === 'pronto') {
+                acoes.innerHTML = `
+                    <button onclick="mudarStatus('${pedido.id}', 'entregue'); fecharModalPedido()"
+                        class="flex-1 py-3 rounded-2xl font-bold text-sm bg-dark text-white shadow-md hover:bg-[#5a3020] transition active:scale-95">
+                        📦 Confirmar Entrega
+                    </button>`;
+            }
+ 
+            modalPedido.classList.remove('opacity-0', 'pointer-events-none');
+            setTimeout(() => {
+                modalPedidoContent.classList.remove('translate-y-full', 'scale-95');
+                modalPedidoContent.classList.add('scale-100');
+            }, 10);
+        }
+ 
+        function fecharModalPedido() {
+            modalPedidoContent.classList.add('translate-y-full', 'scale-95');
+            modalPedidoContent.classList.remove('scale-100');
+            setTimeout(() => {
+                modalPedido.classList.add('opacity-0', 'pointer-events-none');
+            }, 300);
+        }
+ 
+        modalPedido.addEventListener('click', (e) => {
+            if (e.target === modalPedido) fecharModalPedido();
+        });
+ 
+        // =====================================================================
+        // MUDANÇA DE STATUS (mock local, integrar com API depois)
+        // =====================================================================
+        function mudarStatus(pedidoId, novoStatus) {
+            const idx = pedidos.findIndex(p => p.id === pedidoId);
+            if (idx === -1) return;
+ 
+            const pedido = pedidos[idx];
+            const statusAnterior = pedido.status;
+            pedido.status = novoStatus;
+ 
+            if (novoStatus === 'entregue' || novoStatus === 'cancelado') {
+                pedidos.splice(idx, 1);
+                if (novoStatus === 'entregue') {
+                    statProntos++;
+                    localStorage.setItem('doughly_prontos', statProntos);
+                }
+            }
+ 
+            // TODO: integrar com API
+            // await fetch(`${API_URL}/pedidos/${pedidoId}/status`, { method: 'PATCH', body: JSON.stringify({ status: novoStatus }) });
+ 
+            const msgs = {
+                em_preparo: { icon: '🔥', msg: 'Pedido em preparo!' },
+                pronto: { icon: '✅', msg: 'Pedido marcado como pronto!' },
+                entregue: { icon: '📦', msg: 'Entrega confirmada!' },
+                cancelado: { icon: '❌', msg: 'Pedido cancelado.' },
+            };
+            if (msgs[novoStatus]) mostrarToast(msgs[novoStatus].icon, msgs[novoStatus].msg);
+ 
+            renderizarPedidos();
+        }
+ 
+        // =====================================================================
+        // TOAST
+        // =====================================================================
+        let toastTimeout;
+        function mostrarToast(icon, msg) {
+            clearTimeout(toastTimeout);
+            document.getElementById('toast-icon').innerText = icon;
+            document.getElementById('toast-msg').innerText = msg;
+            const toast = document.getElementById('toast');
+            toast.classList.remove('hide');
+            toast.classList.add('show');
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('show');
+                toast.classList.add('hide');
+            }, 3000);
+        }
+ 
+        // =====================================================================
+        // FILTROS
+        // =====================================================================
+        function filtrar(status) {
+            filtroAtivo = status;
+            document.querySelectorAll('.btn-filtro').forEach(btn => {
+                const ativo = btn.dataset.filtro === status;
+                btn.style.backgroundColor = ativo ? '#f25c7a' : '';
+                btn.style.color = ativo ? '#fff' : '#3a1f0d';
+                btn.style.borderColor = ativo ? '#f25c7a' : '#f0e0d0';
+            });
+            renderizarPedidos();
+        }
+ 
+        // =====================================================================
+        // RENDERIZAÇÃO DA LISTA
+        // =====================================================================
+        function renderizarPedidos() {
+            const estadoCarregando = document.getElementById('estado-carregando');
+            const estadoVazio = document.getElementById('estado-vazio');
+            const estadoErro = document.getElementById('estado-erro');
+            const listaPedidos = document.getElementById('lista-pedidos');
+ 
+            estadoCarregando.classList.add('hidden');
+            estadoErro.classList.add('hidden');
+ 
+            const filtrados = filtroAtivo === 'todos'
+                ? pedidos
+                : pedidos.filter(p => p.status === filtroAtivo);
+ 
+            // Atualizar badge e subtítulo
+            const badgeNum = document.getElementById('badge-num');
+            badgeNum.innerText = filtrados.length;
+            badgeNum.classList.add('pop');
+            setTimeout(() => badgeNum.classList.remove('pop'), 300);
+ 
+            document.getElementById('subtitulo-pedidos').innerText =
+                filtrados.length === 0 ? 'Nenhum pedido no momento' :
+                filtrados.length === 1 ? '1 pedido ativo' :
+                `${filtrados.length} pedidos ativos`;
+ 
+            // Atualizar estatísticas
+            document.getElementById('stat-aguardando').innerText = pedidos.filter(p => p.status === 'novo').length;
+            document.getElementById('stat-preparo').innerText = pedidos.filter(p => p.status === 'em_preparo').length;
+            document.getElementById('stat-prontos').innerText = statProntos;
+ 
+            // Tempo médio mock
+            const tempos = pedidos.filter(p => p.status === 'em_preparo');
+            if (tempos.length > 0) {
+                const mediaSeg = tempos.reduce((acc, p) => acc + (Date.now() - new Date(p.createdAt)) / 1000, 0) / tempos.length;
+                document.getElementById('stat-tempo').innerText = `${Math.floor(mediaSeg / 60)} min`;
+            } else {
+                document.getElementById('stat-tempo').innerText = '—';
+            }
+ 
+            if (filtrados.length === 0) {
+                estadoVazio.classList.remove('hidden');
+                estadoVazio.classList.add('flex');
+                listaPedidos.classList.add('hidden');
+                return;
+            }
+ 
+            estadoVazio.classList.add('hidden');
+            estadoVazio.classList.remove('flex');
+            listaPedidos.classList.remove('hidden');
+            listaPedidos.innerHTML = '';
+ 
+            // Ordenar: novo > em_preparo > pronto, depois por hora
+            const ordem = { novo: 0, em_preparo: 1, pronto: 2 };
+            filtrados
+                .sort((a, b) => (ordem[a.status] ?? 9) - (ordem[b.status] ?? 9) || new Date(b.createdAt) - new Date(a.createdAt))
+                .forEach(pedido => {
+                    listaPedidos.appendChild(renderizarCard(pedido));
+                });
+        }
+ 
+        // =====================================================================
+        // BUSCAR PEDIDOS (mock + placeholder para integração real)
+        // =====================================================================
+        async function buscarPedidos() {
+            setConexaoStatus('carregando');
+ 
+            try {
+                // --- INTEGRAÇÃO REAL (descomente quando a API estiver pronta) ---
+                // const response = await fetch(`${API_URL}/pedidos`);
+                // if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                // pedidos = await response.json();
+ 
+                // --- MOCK (remova quando integrar) ---
+                await new Promise(r => setTimeout(r, 800)); // simula latência
+                pedidos = JSON.parse(JSON.stringify(PEDIDOS_MOCK)); // cópia do mock
+ 
+                ultimaAtualizacao = new Date();
+                setConexaoStatus('online');
+                renderizarPedidos();
+ 
+            } catch (error) {
+                console.error('Erro ao buscar pedidos:', error);
+                setConexaoStatus('offline');
+ 
+                document.getElementById('estado-carregando').classList.add('hidden');
+                document.getElementById('estado-erro').classList.remove('hidden');
+                document.getElementById('estado-erro').classList.add('flex');
+                document.getElementById('estado-vazio').classList.add('hidden');
+                document.getElementById('lista-pedidos').classList.add('hidden');
+                document.getElementById('erro-msg').innerText =
+                    `Não foi possível carregar os pedidos da nuvem. Verifique a conexão com a API. (${error.message})`;
+            }
+        }
+ 
+        function setConexaoStatus(estado) {
+            const dot = document.getElementById('status-dot');
+            const texto = document.getElementById('status-texto');
+ 
+            if (estado === 'online') {
+                dot.innerHTML = `<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-500"></span>`;
+                texto.innerText = 'Ao vivo';
+                texto.className = 'text-green-600';
+            } else if (estado === 'offline') {
+                dot.innerHTML = `<span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500"></span>`;
+                texto.innerText = 'Offline';
+                texto.className = 'text-red-500';
+            } else {
+                dot.innerHTML = `<span class="animate-spin relative inline-flex rounded-full h-2.5 w-2.5 border-2 border-yellow-400 border-t-transparent"></span>`;
+                texto.innerText = 'Atualizando...';
+                texto.className = 'text-yellow-600';
+            }
+        }
+ 
+        // =====================================================================
+        // INICIALIZAÇÃO
+        // =====================================================================
+        // Configurar filtro padrão
+        filtrar('todos');
+ 
+        // Buscar pedidos ao carregar
+        buscarPedidos();
+ 
+        // Auto-refresh a cada 30s (útil quando integrado à API real)
+        setInterval(() => {
+            buscarPedidos();
+        }, POLL_INTERVAL);
+ 
+        // Atualizar tempos relativos a cada minuto
+        setInterval(() => {
+            if (pedidos.length > 0) renderizarPedidos();
+        }, 60000);
+    </script>
+ 
+</body>
+</html>
+ 
